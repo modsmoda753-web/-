@@ -59,5 +59,23 @@ def code():
         return {'me':me.username,'session':client.session.save()}
     return jsonify(coro(f()))
 
+
+# --- calls ---
+try:
+    from pytgcalls import PyTgCalls, filters
+    from pytgcalls.types import ChatUpdate, MediaStream, RecordStream
+    calls=PyTgCalls(client)
+    @calls.on_update(filters.chat_update(ChatUpdate.Status.INCOMING_CALL))
+    async def incoming(_,update):
+        state['call']=update.chat_id
+        await calls.play(update.chat_id, MediaStream('greeting.mp3'))
+        await calls.record(update.chat_id, RecordStream('call.raw'))
+    async def start_calls():
+        await calls.start()
+    coro(start_calls())
+    state['calls']='ready'
+except Exception as e:
+    state['calls']=f'{type(e).__name__}: {e}'
+
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
