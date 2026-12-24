@@ -20,6 +20,22 @@ threading.Thread(target=run_loop,daemon=True).start()
 def coro(c):
     return asyncio.run_coroutine_threadsafe(c,loop).result(timeout=60)
 
+# --- calls ---
+calls=None
+async def start_calls():
+    global calls
+    if calls: return
+    from pytgcalls import PyTgCalls, filters
+    from pytgcalls.types import ChatUpdate, MediaStream, RecordStream
+    calls=PyTgCalls(client)
+    @calls.on_update(filters.chat_update(ChatUpdate.Status.INCOMING_CALL))
+    async def incoming(_,update):
+        state['call']=update.chat_id
+        await calls.play(update.chat_id, MediaStream('greeting.mp3'))
+        await calls.record(update.chat_id, RecordStream('call.raw'))
+    await calls.start()
+    state['calls']='ready'
+
 async def init():
     global client
     sess=os.environ.get('TG_SESSION','')
@@ -28,6 +44,7 @@ async def init():
     if await client.is_user_authorized():
         me=await client.get_me()
         state.update(status='authorized',me=me.username)
+        await start_calls()
     else:
         state.update(status='needs_login')
 coro(init())
@@ -56,26 +73,10 @@ def code():
         await client.sign_in(PHONE,data['code'],phone_code_hash=phone_code_hash)
         me=await client.get_me()
         state.update(status='authorized',me=me.username)
+        await start_calls()
         return {'me':me.username,'session':client.session.save()}
     return jsonify(coro(f()))
 
-
-# --- calls ---
-try:
-    from pytgcalls import PyTgCalls, filters
-    from pytgcalls.types import ChatUpdate, MediaStream, RecordStream
-    calls=PyTgCalls(client)
-    @calls.on_update(filters.chat_update(ChatUpdate.Status.INCOMING_CALL))
-    async def incoming(_,update):
-        state['call']=update.chat_id
-        await calls.play(update.chat_id, MediaStream('greeting.mp3'))
-        await calls.record(update.chat_id, RecordStream('call.raw'))
-    async def start_calls():
-        await calls.start()
-    coro(start_calls())
-    state['calls']='ready'
-except Exception as e:
-    state['calls']=f'{type(e).__name__}: {e}'
 
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
