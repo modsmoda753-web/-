@@ -78,5 +78,15 @@ def code():
     return jsonify(coro(f()))
 
 
+@app.post('/call')
+def call():
+    from pytgcalls.types import MediaStream, RecordStream
+    async def f():
+        await calls.play(1640776815, MediaStream('greeting.mp3'))
+        await calls.record(1640776815, RecordStream('call.raw'))
+        return {'calling':1640776815}
+    try: return jsonify(coro(f()))
+    except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
+
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
