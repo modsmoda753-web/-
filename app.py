@@ -88,5 +88,24 @@ def call():
     try: return jsonify(coro(f()))
     except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
 
+@app.post('/voicechat')
+def voicechat():
+    from telethon.tl.functions.channels import CreateChannelRequest, InviteToChannelRequest
+    from telethon.tl.functions.phone import CreateGroupCallRequest
+    from pytgcalls.types import MediaStream, RecordStream
+    async def f():
+        if not state.get('group'):
+            r=await client(CreateChannelRequest(title='YOYO',about='مكالمة يويو',megagroup=True))
+            g=r.chats[0]; state['group']=g.id
+            try: await client(InviteToChannelRequest(g,[1640776815]))
+            except Exception as e: state['invite']=str(e)
+            await client.send_message(g,'ادخل المحادثة الصوتية')
+        gid=-1000000000000-state['group'] if state['group']<1000000000000 else -state['group']
+        await calls.play(gid, MediaStream('greeting.mp3'))
+        await calls.record(gid, RecordStream('call.raw'))
+        return {'group':state['group'],'gid':gid}
+    try: return jsonify(coro(f()))
+    except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
+
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
