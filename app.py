@@ -44,7 +44,10 @@ def login():
         r=await client.send_code_request(PHONE)
         phone_code_hash=r.phone_code_hash
         return 'code_sent'
-    return jsonify(result=coro(f()))
+    try:
+        return jsonify(result=coro(f()))
+    except Exception as e:
+        return jsonify(error=type(e).__name__,detail=str(e)),500
 
 @app.post('/code')
 def code():
