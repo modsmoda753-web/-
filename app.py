@@ -23,7 +23,7 @@ def coro(c):
 async def init():
     global client
     sess=os.environ.get('TG_SESSION','')
-    client=TelegramClient(StringSession(sess) if sess else StringSession(),API_ID,API_HASH)
+    client=TelegramClient(StringSession(sess) if sess else StringSession(),API_ID,API_HASH,device_model='HONOR X8c',system_version='Android 14',app_version='11.0.0',lang_code='ar',system_lang_code='ar')
     await client.connect()
     if await client.is_user_authorized():
         me=await client.get_me()
