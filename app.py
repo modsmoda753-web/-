@@ -1,0 +1,60 @@
+import os, asyncio, threading
+from flask import Flask, request, jsonify
+from telethon import TelegramClient
+from telethon.sessions import StringSession
+
+app=Flask(__name__)
+API_ID=int(os.environ.get('TG_API_ID','0'))
+API_HASH=os.environ.get('TG_API_HASH','')
+PHONE=os.environ.get('TG_PHONE','')
+state={'status':'starting','me':None}
+loop=asyncio.new_event_loop()
+client=None
+phone_code_hash=None
+
+def run_loop():
+    asyncio.set_event_loop(loop)
+    loop.run_forever()
+threading.Thread(target=run_loop,daemon=True).start()
+
+def coro(c):
+    return asyncio.run_coroutine_threadsafe(c,loop).result(timeout=60)
+
+async def init():
+    global client
+    sess=os.environ.get('TG_SESSION','')
+    client=TelegramClient(StringSession(sess) if sess else StringSession(),API_ID,API_HASH)
+    await client.connect()
+    if await client.is_user_authorized():
+        me=await client.get_me()
+        state.update(status='authorized',me=me.username)
+    else:
+        state.update(status='needs_login')
+coro(init())
+
+@app.get('/')
+def home():
+    return jsonify(state)
+
+@app.post('/login')
+def login():
+    global phone_code_hash
+    async def f():
+        global phone_code_hash
+        r=await client.send_code_request(PHONE)
+        phone_code_hash=r.phone_code_hash
+        return 'code_sent'
+    return jsonify(result=coro(f()))
+
+@app.post('/code')
+def code():
+    data=request.get_json(force=True)
+    async def f():
+        await client.sign_in(PHONE,data['code'],phone_code_hash=phone_code_hash)
+        me=await client.get_me()
+        state.update(status='authorized',me=me.username)
+        return {'me':me.username,'session':client.session.save()}
+    return jsonify(coro(f()))
+
+if __name__=='__main__':
+    app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
