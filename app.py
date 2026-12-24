@@ -43,7 +43,7 @@ def login():
         global phone_code_hash
         r=await client.send_code_request(PHONE)
         phone_code_hash=r.phone_code_hash
-        return 'code_sent'
+        return {'type':type(r.type).__name__,'next':type(r.next_type).__name__ if r.next_type else None,'timeout':r.timeout}
     try:
         return jsonify(result=coro(f()))
     except Exception as e:
