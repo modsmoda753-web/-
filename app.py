@@ -181,5 +181,62 @@ def livecall():
     try: return jsonify(coro(f()))
     except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
 
+
+# --- Telegram bot relay (permanent, on Railway) ---
+import urllib.request as _u, json as _j, threading as _t
+_relay={'msgs':[],'offset':0}
+def _api(method,payload=None):
+    tok=os.environ.get('BOT_TOKEN','')
+    req=_u.Request(f'https://api.telegram.org/bot{tok}/{method}',data=_j.dumps(payload or {}).encode(),headers={'Content-Type':'application/json'})
+    return _j.load(_u.urlopen(req,timeout=40))
+def _relay_loop():
+    while True:
+        try:
+            d=_api('getUpdates',{'offset':_relay['offset'],'timeout':30,'allowed_updates':['message','business_message']})
+            for up in d.get('result',[]):
+                _relay['offset']=up['update_id']+1
+                m=up.get('business_message') or up.get('message') or {}
+                if not m: continue
+                rec={'update_id':up['update_id'],'message_id':m.get('message_id'),'chat_id':(m.get('chat') or {}).get('id'),'business_connection_id':m.get('business_connection_id'),'from':(m.get('from') or {}).get('id'),'text':m.get('text'),'voice':bool(m.get('voice')),'voice_file_id':(m.get('voice') or {}).get('file_id'),'sticker':(m.get('sticker') or {}).get('file_id')}
+                _relay['msgs'].append(rec)
+                if rec['business_connection_id']:
+                    try: _api('readBusinessMessage',{'business_connection_id':rec['business_connection_id'],'chat_id':rec['chat_id'],'message_id':rec['message_id']})
+                    except Exception: pass
+                    try: _api('sendChatAction',{'business_connection_id':rec['business_connection_id'],'chat_id':rec['chat_id'],'action':'record_voice' if rec['voice'] else 'typing'})
+                    except Exception: pass
+        except Exception as e:
+            state['relay_error']=str(e)[:200]
+            import time; time.sleep(5)
+_t.Thread(target=_relay_loop,daemon=True).start()
+@app.get('/inbox')
+def inbox():
+    after=request.args.get('after',0,type=int)
+    return jsonify([m for m in _relay['msgs'] if m['update_id']>after])
+@app.post('/send')
+def send():
+    d=request.get_json(force=True)
+    payload={'chat_id':d['chat_id']}
+    if d.get('business_connection_id'): payload['business_connection_id']=d['business_connection_id']
+    if d.get('text'):
+        payload['text']=d['text']; return jsonify(_api('sendMessage',payload))
+    if d.get('sticker'):
+        payload['sticker']=d['sticker']; return jsonify(_api('sendSticker',payload))
+    if d.get('reaction'):
+        payload['message_id']=d['message_id']; payload['reaction']=[{'type':'emoji','emoji':d['reaction']}]
+        return jsonify(_api('setMessageReaction',payload))
+    return jsonify(error='nothing'),400
+@app.post('/sendvoice')
+def sendvoice():
+    import urllib.request as u, uuid
+    f=request.files['audio']; data=f.read()
+    tok=os.environ.get('BOT_TOKEN','')
+    boundary=uuid.uuid4().hex
+    parts=[]
+    for k in ('chat_id','business_connection_id'):
+        if request.form.get(k): parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{request.form[k]}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="voice"; filename="reply.ogg"\r\nContent-Type: audio/ogg\r\n\r\n'.encode()+data+f'\r\n--{boundary}--\r\n'.encode())
+    req=u.Request(f'https://api.telegram.org/bot{tok}/sendVoice',data=b''.join(parts),headers={'Content-Type':f'multipart/form-data; boundary={boundary}'})
+    return jsonify(_j.load(u.urlopen(req,timeout=60)))
+
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
