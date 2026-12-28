@@ -137,7 +137,7 @@ async def live_bridge(chat_id):
     client_g=genai.Client(api_key=os.environ.get('GEMINI_API_KEY',''))
     config=types.LiveConnectConfig(
         response_modalities=['AUDIO'],
-        system_instruction='انت YOYO، رفيق Bb. احچي عربي بلهجة عراقية قصيرة وخشنة ومضحكة. رد بسرعة بجملة او جملتين. اذا خلص كلامه وصمت رد. اذا استمر باللغو قاطعه وگله بس خل اكل خرا واحچي عدل. لا تگول برو.',
+        system_instruction='انت YOYO، رفيق Bb. احچي عربي بلهجة عراقية قصيرة وخشنة ومضحكة. رد بسرعة بجملة او جملتين. لا ترد ابدا وهو يحچي، انتظر لحد ما يخلص كلامه ويبقى صامت، يلا رد. اذا استمر باللغو قاطعه وگله بس خل اكل خرا واحچي عدل. لا تگول برو.',
     )
     state['live']='connecting'
     async with client_g.aio.live.connect(model='gemini-2.5-flash-native-audio-preview-12-2025',config=config) as session:
@@ -174,7 +174,10 @@ def livecall():
     async def f():
         await calls.play(1640776815, MediaStream('greeting.mp3'))
         await calls.record(1640776815, RecordStream('call.raw'))
-        asyncio.ensure_future(live_bridge(1640776815))
+        async def guarded():
+            try: await live_bridge(1640776815)
+            except Exception as e: state['live_error']=type(e).__name__+': '+str(e)[:300]
+        asyncio.ensure_future(guarded())
         return {'calling':1640776815,'live':True}
     try: return jsonify(coro(f()))
     except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
