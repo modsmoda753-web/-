@@ -142,21 +142,20 @@ async def live_bridge(chat_id):
     state['live']='connecting'
     async with client_g.aio.live.connect(model='gemini-2.5-flash-native-audio-preview-12-2025',config=config) as session:
         state['live']='connected'
-        pos=0
+        sent=0
         async def sender():
-            nonlocal pos
+            nonlocal sent
             while True:
                 await asyncio.sleep(1)
                 try:
                     data=open('call.raw','rb').read()
                 except Exception:
                     continue
-                if len(data)<=pos: continue
-                chunk=data[pos:]; pos=len(data)
-                # decode mp3 chunk to pcm16k mono via ffmpeg
-                p=subprocess.run(['ffmpeg','-v','error','-i','pipe:0','-f','s16le','-ar','16000','-ac','1','pipe:1'],input=chunk,capture_output=True)
-                if p.stdout:
-                    await session.send_realtime_input(audio=types.Blob(data=p.stdout,mime_type='audio/pcm;rate=16000'))
+                p=subprocess.run(['ffmpeg','-v','error','-i','pipe:0','-f','s16le','-ar','16000','-ac','1','pipe:1'],input=data,capture_output=True)
+                pcm=p.stdout
+                if len(pcm)<=sent: continue
+                chunk=pcm[sent:]; sent=len(pcm)
+                await session.send_realtime_input(audio=types.Blob(data=chunk,mime_type='audio/pcm;rate=16000'))
         async def receiver():
             n=0
             async for resp in session.receive():
