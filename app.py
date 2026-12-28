@@ -134,7 +134,7 @@ async def live_bridge(chat_id):
     from google import genai
     from google.genai import types
     from pytgcalls.types import MediaStream
-    client_g=genai.Client(api_key=os.environ.get('GEMINI_API_KEY',''))
+    client_g=genai.Client(api_key=os.environ.get('GEMINI_API_KEY',''),http_options={'api_version':'v1alpha'})
     config=types.LiveConnectConfig(
         response_modalities=['AUDIO'],
         system_instruction='انت YOYO، رفيق Bb. احچي عربي بلهجة عراقية قصيرة وخشنة ومضحكة. رد بسرعة بجملة او جملتين. لا ترد ابدا وهو يحچي، انتظر لحد ما يخلص كلامه ويبقى صامت، يلا رد. اذا استمر باللغو قاطعه وگله بس خل اكل خرا واحچي عدل. لا تگول برو.',
