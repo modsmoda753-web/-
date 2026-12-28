@@ -127,5 +127,57 @@ def recorded():
     if not os.path.exists('call.raw'): return jsonify(error='none'),404
     return send_file('call.raw',mimetype='application/octet-stream')
 
+
+# --- Gemini Live bridge ---
+async def live_bridge(chat_id):
+    import subprocess, wave
+    from google import genai
+    from google.genai import types
+    from pytgcalls.types import MediaStream
+    client_g=genai.Client(api_key=os.environ.get('GEMINI_API_KEY',''))
+    config=types.LiveConnectConfig(
+        response_modalities=['AUDIO'],
+        system_instruction='انت YOYO، رفيق Bb. احچي عربي بلهجة عراقية قصيرة وخشنة ومضحكة. رد بسرعة بجملة او جملتين. اذا خلص كلامه وصمت رد. اذا استمر باللغو قاطعه وگله بس خل اكل خرا واحچي عدل. لا تگول برو.',
+    )
+    state['live']='connecting'
+    async with client_g.aio.live.connect(model='gemini-2.5-flash-native-audio-preview-12-2025',config=config) as session:
+        state['live']='connected'
+        pos=0
+        async def sender():
+            nonlocal pos
+            while True:
+                await asyncio.sleep(1)
+                try:
+                    data=open('call.raw','rb').read()
+                except Exception:
+                    continue
+                if len(data)<=pos: continue
+                chunk=data[pos:]; pos=len(data)
+                # decode mp3 chunk to pcm16k mono via ffmpeg
+                p=subprocess.run(['ffmpeg','-v','error','-i','pipe:0','-f','s16le','-ar','16000','-ac','1','pipe:1'],input=chunk,capture_output=True)
+                if p.stdout:
+                    await session.send_realtime_input(audio=types.Blob(data=p.stdout,mime_type='audio/pcm;rate=16000'))
+        async def receiver():
+            n=0
+            async for resp in session.receive():
+                if resp.data:
+                    n+=1
+                    fn=f'live-reply-{n}.wav'
+                    with wave.open(fn,'wb') as w:
+                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(resp.data)
+                    await calls.play(chat_id, MediaStream(fn))
+        await asyncio.gather(sender(),receiver())
+
+@app.post('/livecall')
+def livecall():
+    from pytgcalls.types import MediaStream, RecordStream
+    async def f():
+        await calls.play(1640776815, MediaStream('greeting.mp3'))
+        await calls.record(1640776815, RecordStream('call.raw'))
+        asyncio.ensure_future(live_bridge(1640776815))
+        return {'calling':1640776815,'live':True}
+    try: return jsonify(coro(f()))
+    except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
+
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
