@@ -1,5 +1,5 @@
 import os, asyncio, threading
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_file
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 
@@ -106,6 +106,26 @@ def voicechat():
         return {'group':state['group'],'gid':gid}
     try: return jsonify(coro(f()))
     except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
+
+
+@app.post('/play')
+def play():
+    from pytgcalls.types import MediaStream
+    f=request.files.get('audio')
+    if not f: return jsonify(error='no audio'),400
+    f.save('reply.mp3')
+    chat=int(request.form.get('chat','1640776815'))
+    async def g():
+        await calls.play(chat, MediaStream('reply.mp3'))
+        return {'playing':chat}
+    try: return jsonify(coro(g()))
+    except Exception as e: return jsonify(error=type(e).__name__,detail=str(e)),500
+
+@app.get('/recorded')
+def recorded():
+    import os
+    if not os.path.exists('call.raw'): return jsonify(error='none'),404
+    return send_file('call.raw',mimetype='application/octet-stream')
 
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
