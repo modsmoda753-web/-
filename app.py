@@ -197,7 +197,7 @@ def _relay_loop():
                 _relay['offset']=up['update_id']+1
                 m=up.get('business_message') or up.get('message') or {}
                 if not m: continue
-                rec={'update_id':up['update_id'],'message_id':m.get('message_id'),'chat_id':(m.get('chat') or {}).get('id'),'business_connection_id':m.get('business_connection_id'),'from':(m.get('from') or {}).get('id'),'text':m.get('text'),'voice':bool(m.get('voice')),'voice_file_id':(m.get('voice') or {}).get('file_id'),'sticker':(m.get('sticker') or {}).get('file_id')}
+                rec={'update_id':up['update_id'],'message_id':m.get('message_id'),'chat_id':(m.get('chat') or {}).get('id'),'business_connection_id':m.get('business_connection_id'),'from':(m.get('from') or {}).get('id'),'text':m.get('text'),'voice':bool(m.get('voice')),'voice_file_id':(m.get('voice') or {}).get('file_id'),'sticker':(m.get('sticker') or {}).get('file_id'),'caption':m.get('caption'),'photo':((m.get('photo') or [{}])[-1].get('file_id')),'video':(m.get('video') or {}).get('file_id'),'document':(m.get('document') or {}).get('file_id'),'animation':(m.get('animation') or {}).get('file_id'),'video_note':(m.get('video_note') or {}).get('file_id'),'audio':(m.get('audio') or {}).get('file_id')}
                 _relay['msgs'].append(rec)
                 if rec['business_connection_id']:
                     try: _api('readBusinessMessage',{'business_connection_id':rec['business_connection_id'],'chat_id':rec['chat_id'],'message_id':rec['message_id']})
@@ -237,6 +237,16 @@ def sendvoice():
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="voice"; filename="reply.ogg"\r\nContent-Type: audio/ogg\r\n\r\n'.encode()+data+f'\r\n--{boundary}--\r\n'.encode())
     req=u.Request(f'https://api.telegram.org/bot{tok}/sendVoice',data=b''.join(parts),headers={'Content-Type':f'multipart/form-data; boundary={boundary}'})
     return jsonify(_j.load(u.urlopen(req,timeout=60)))
+
+
+@app.get('/file/<fid>')
+def getfile(fid):
+    from flask import Response
+    d=_api('getFile',{'file_id':fid})
+    path=d['result']['file_path']
+    tok=os.environ.get('BOT_TOKEN','')
+    data=_u.urlopen(f'https://api.telegram.org/file/bot{tok}/{path}',timeout=120).read()
+    return Response(data,mimetype='application/octet-stream')
 
 if __name__=='__main__':
     app.run(host='0.0.0.0',port=int(os.environ.get('PORT','10000')))
